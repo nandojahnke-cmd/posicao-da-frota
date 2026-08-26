@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Posição da Frota</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Locadora</p>
+          <h1>Posição da Frota</h1>
+        </div>
+        <div class="topbar-actions">
+          <button class="icon-button" id="historyToggle" type="button" title="Histórico">
+            <i data-lucide="history"></i>
+          </button>
+          <button class="icon-button" id="printReport" type="button" title="Gerar PDF para compartilhar" disabled>
+            <i data-lucide="printer"></i>
+          </button>
+        </div>
+      </header>
+
+      <section class="status-strip" id="statusStrip">
+        <div>
+          <strong id="totalCars">0</strong>
+          <span>carros na seleção</span>
+        </div>
+        <div>
+          <strong id="checkedCars">0</strong>
+          <span>posições conferidas</span>
+        </div>
+        <div>
+          <strong id="checkedKeys">0</strong>
+          <span>chaves conferidas</span>
+        </div>
+        <div>
+          <strong id="issuesCount">0</strong>
+          <span>pendências</span>
+        </div>
+      </section>
+
+      <section class="workspace">
+        <aside class="controls-panel">
+          <label class="upload-zone" for="fileInput">
+            <i data-lucide="upload-cloud"></i>
+            <span>Enviar Excel da frota</span>
+            <small>.xls ou .xlsx</small>
+          </label>
+          <input id="fileInput" type="file" accept=".xls,.xlsx" />
+
+          <div class="field-group">
+            <label for="checkerName">Nome do conferente</label>
+            <input id="checkerName" type="text" placeholder="Ex.: João Silva" />
+          </div>
+
+          <div class="field-group">
+            <label for="agencyFilter">Agência</label>
+            <select id="agencyFilter" disabled>
+              <option value="">Todas</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <div class="label-row">
+              <label>Posições</label>
+              <button class="text-button" id="clearPositions" type="button" disabled>Limpar</button>
+            </div>
+            <div class="position-list" id="positionList">
+              <p class="empty-note">Envie um arquivo para listar as posições.</p>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="searchInput">Buscar</label>
+            <input id="searchInput" type="search" placeholder="Placa, modelo, grupo..." disabled />
+          </div>
+
+          <button class="primary-button" id="startCheck" type="button" disabled>
+            <i data-lucide="play"></i>
+            Iniciar conferência dos carros
+          </button>
+        </aside>
+
+        <section class="fleet-panel">
+          <div class="fleet-toolbar">
+            <div>
+              <div class="step-tabs" role="tablist" aria-label="Etapas da conferência">
+                <button id="vehicleStepTab" class="active" type="button" role="tab" aria-selected="true">
+                  <i data-lucide="car-front"></i>
+                  Carros
+                </button>
+                <button id="keyStepTab" type="button" role="tab" aria-selected="false" disabled>
+                  <i data-lucide="key-round"></i>
+                  Chaves
+                </button>
+              </div>
+              <p id="fileMeta">Nenhum arquivo carregado.</p>
+            </div>
+            <div class="toolbar-actions">
+              <button class="secondary-button" id="markVisibleOk" type="button" disabled>
+                <i data-lucide="check-check"></i>
+                OK visíveis
+              </button>
+              <button class="secondary-button" id="goToKeys" type="button" disabled>
+                <i data-lucide="arrow-right"></i>
+                Conferir chaves
+              </button>
+              <button class="secondary-button" id="finishCheck" type="button" disabled>
+                <i data-lucide="file-check-2"></i>
+                Finalizar
+              </button>
+            </div>
+          </div>
+
+          <div class="fleet-list" id="fleetList">
+            <div class="welcome">
+              <i data-lucide="car-front"></i>
+              <h2>Comece enviando a planilha diária da frota.</h2>
+              <p>Depois escolha uma ou mais posições para conferir e marque o veículo e a chave no pátio.</p>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <aside class="history-drawer" id="historyDrawer" aria-hidden="true">
+        <div class="drawer-header">
+          <div>
+            <p class="eyebrow">Histórico</p>
+            <h2>Conferências salvas</h2>
+          </div>
+          <button class="icon-button" id="closeHistory" type="button" title="Fechar histórico">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div class="drawer-search">
+          <label for="historySearch">Localizar conferência</label>
+          <input id="historySearch" type="search" placeholder="Nome, data, placa, agência..." />
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </aside>
+    </main>
+
+    <template id="carTemplate">
+      <article class="car-card">
+        <div class="car-main">
+          <div>
+            <span class="plate"></span>
+            <h3 class="model"></h3>
+            <p class="details"></p>
+          </div>
+          <span class="position-chip"></span>
+        </div>
+        <div class="check-grid">
+          <div class="check-block vehicle-check">
+            <span>Veículo</span>
+            <div class="segmented" data-kind="vehicle">
+              <button type="button" data-value="ok">OK</button>
+              <button type="button" data-value="nok">NOK</button>
+            </div>
+          </div>
+          <div class="check-block key-check">
+            <span>Chave</span>
+            <div class="segmented" data-kind="key">
+              <button type="button" data-value="ok">OK</button>
+              <button type="button" data-value="nok">NOK</button>
+            </div>
+          </div>
+        </div>
+        <div class="card-fields">
+          <label class="physical-field">
+            Posição física
+            <input class="physical-position" type="text" />
+          </label>
+          <label class="comment-field">
+            Comentário do NOK
+            <input class="note" type="text" placeholder="Informe o motivo da pendência" />
+          </label>
+        </div>
+      </article>
+    </template>
+
+    <template id="historyDetailTemplate">
+      <article class="history-detail">
+        <div class="history-detail-header">
+          <div>
+            <p class="eyebrow">Relatório</p>
+            <h3></h3>
+          </div>
+          <button class="icon-button close-detail" type="button" title="Voltar">
+            <i data-lucide="arrow-left"></i>
+          </button>
+        </div>
+        <div class="history-summary"></div>
+        <div class="history-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Placa</th>
+                <th>Modelo</th>
+                <th>Posição sistema</th>
+                <th>Posição física</th>
+                <th>Carro</th>
+                <th>Chave</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+    </template>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
